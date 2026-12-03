@@ -7,6 +7,9 @@ import * as core from '@actions/core'
 import * as exec from '@actions/exec'
 
 async function run(): Promise<void> {
+  core.warning(
+    'charmbracelet/vhs-action@v2 is outdated and no longer maintained. Upgrade to charmbracelet/vhs-action@v3, which uses VHS v2 and no longer needs ttyd or Chrome.'
+  )
   try {
     const version = core.getInput('version')
     const filePath = core.getInput('path')

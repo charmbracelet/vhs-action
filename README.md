@@ -1,5 +1,10 @@
 # VHS Action
 
+> [!WARNING]
+> `vhs-action@v2` is outdated and no longer maintained. Please upgrade to
+> [`charmbracelet/vhs-action@v3`](https://github.com/charmbracelet/vhs-action),
+> which uses VHS v2 and no longer needs `ttyd` or Chrome.
+
 Keep your GIFs up to date with VHS + GitHub actions 📽️
 
 ![vhs-action-banner](https://stuff.charm.sh/vhs/vhs-action-banner.png)
