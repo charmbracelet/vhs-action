@@ -8,6 +8,18 @@ Keep your GIFs up to date with VHS + GitHub actions 📽️
 
 The above GIF is automatically generated on CI with GitHub actions and VHS.
 
+> [!NOTE]
+> `vhs-action@v3` runs [VHS][vhs] v2 and later, which renders with a built-in
+> terminal emulator, so `ttyd` and Chrome are no longer installed. Only
+> `ffmpeg` and the fonts are. To keep using VHS v0.x, pin
+> `charmbracelet/vhs-action@v2`, which is no longer maintained.
+
+```yaml
+- uses: charmbracelet/vhs-action@v3
+  with:
+    path: demo.tape
+```
+
 ## Getting Started
 
 To get started with GitHub actions you can [read the documentation](https://docs.github.com/en/actions).
@@ -27,7 +39,7 @@ This is useful for keeping demos updated and performing integration testing to c
 | Name            | Description                    | Default                                                 |
 | --------------- | ------------------------------ | ------------------------------------------------------- |
 | `path`          | Path of the VHS `.tape` file   | `""` (install VHS without running it)                   |
-| `version`       | Version of VHS to use          | `"latest"`                                              |
+| `version`       | Version of VHS to use (v2+)    | `"latest"`                                              |
 | `token`         | GitHub token to use            | `"${{ github.token }}"`                                 |
 | `install-fonts` | Whether to install extra fonts | `"false"`                                               |
 

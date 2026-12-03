@@ -50,8 +50,6 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.install = install;
-exports.installTtyd = installTtyd;
-exports.installTtydBrewHead = installTtydBrewHead;
 exports.findBtbNAsset = findBtbNAsset;
 exports.ffmpegBinDir = ffmpegBinDir;
 exports.resolveFfmpegRoot = resolveFfmpegRoot;
@@ -68,121 +66,7 @@ const httpm = __importStar(__nccwpck_require__(4844));
 function install() {
     return __awaiter(this, void 0, void 0, function* () {
         core.info(`Installing dependencies...`);
-        yield installTtyd();
         yield installLatestFfmpeg();
-        return Promise.resolve();
-    });
-}
-function installTtyd(version) {
-    return __awaiter(this, void 0, void 0, function* () {
-        var _a, _b;
-        if (!version) {
-            version = 'latest';
-        }
-        version = version.replace(/^v/, '');
-        core.info(`Installing ttyd ${version}...`);
-        const osPlatform = os.platform();
-        const token = core.getInput('token');
-        const octo = github.getOctokit(token);
-        const cacheFile = tc.find('ttyd', version);
-        if (cacheFile) {
-            core.info(`Found cached version ${version}`);
-            if (['darwin', 'linux'].includes(osPlatform)) {
-                fs.chmodSync(cacheFile, '755');
-            }
-            core.addPath(path.dirname(cacheFile));
-            return Promise.resolve(cacheFile);
-        }
-        let binPath;
-        let url;
-        let release;
-        if (version === 'latest') {
-            core.debug('Getting latest release');
-            release = yield octo.rest.repos.getLatestRelease({
-                owner: 'tsl0922',
-                repo: 'ttyd'
-            });
-        }
-        else {
-            core.debug(`Getting release for version ${version}`);
-            release = yield octo.rest.repos.getReleaseByTag({
-                owner: 'tsl0922',
-                repo: 'ttyd',
-                tag: version
-            });
-        }
-        switch (osPlatform) {
-            case 'win32': {
-                url = (_a = release.data.assets.find(asset => asset.name.endsWith('win10.exe') || asset.name.endsWith('win32.exe'))) === null || _a === void 0 ? void 0 : _a.browser_download_url;
-                core.debug(`Installing ttyd ${version} on Windows from ${url}`);
-                break;
-            }
-            case 'linux': {
-                url = (_b = release.data.assets.find(asset => asset.name.endsWith('x86_64'))) === null || _b === void 0 ? void 0 : _b.browser_download_url;
-                core.debug(`Installing ttyd ${version} on Linux from ${url}`);
-                break;
-            }
-            case 'darwin': {
-                core.debug(`Installing ttyd from HEAD on MacOs`);
-                yield exec.exec('brew', ['update', '--quiet']);
-                const args = ['install', 'ttyd'];
-                if (version === 'latest') {
-                    args.push('--HEAD');
-                }
-                core.debug(`MacOS ttyd does not support versioning`);
-                yield exec.exec('brew', args);
-                const brewPrefixOutput = yield exec.getExecOutput('brew', ['--prefix']);
-                const brewPrefix = brewPrefixOutput.stdout.trim();
-                const cachePath = yield tc.cacheFile(`${brewPrefix}/bin/ttyd`, 'ttyd', 'ttyd', version);
-                return Promise.resolve(path.join(cachePath, 'ttyd'));
-            }
-            default: {
-                return Promise.reject(new Error(`Unsupported platform: ${osPlatform}`));
-            }
-        }
-        if (url) {
-            binPath = yield tc.downloadTool(url, '', `token ${token}`, {
-                accept: 'application/octet-stream'
-            });
-            core.debug(`Downloaded ttyd to ${binPath}`);
-            const cacheDir = yield tc.cacheFile(binPath, `ttyd${osPlatform === 'win32' ? '.exe' : ''}`, 'ttyd', 
-            // FIXME fetch version
-            version);
-            core.debug(`Cached ttyd in ${cacheDir}`);
-            core.addPath(cacheDir);
-            if (['darwin', 'linux'].includes(osPlatform)) {
-                fs.chmodSync(path.join(cacheDir, 'ttyd'), '755');
-            }
-            return Promise.resolve(path.join(cacheDir, `ttyd${osPlatform === 'win32' ? '.exe' : ''}`));
-        }
-        return Promise.reject(new Error(`Could not install ttyd`));
-    });
-}
-function installTtydBrewHead() {
-    return __awaiter(this, void 0, void 0, function* () {
-        // Install ttyd from source
-        yield exec.exec('git', ['clone', 'https://github.com/tsl0922/ttyd']);
-        yield exec.exec('cd', ['ttyd']);
-        yield exec.exec('brew', ['update', '--quiet']);
-        yield exec.exec('brew', [
-            'install',
-            'cmake',
-            'json-c',
-            'libevent',
-            'libuv',
-            'libwebsockets',
-            'openssl@1.1'
-        ]);
-        yield exec.exec('cmake', [
-            '-S',
-            '.',
-            '-B',
-            'build',
-            '-DOPENSSL_ROOT_DIR=$(brew --prefix)/opt/openssl@1.1/',
-            '-Dlibwebsockets_DIR=$(brew --prefix)/lib/cmake/libwebsockets'
-        ]);
-        yield exec.exec('cmake', ['--build', 'build']);
-        yield exec.exec('cmake', ['--install', 'build']);
         return Promise.resolve();
     });
 }
@@ -723,6 +607,8 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
+exports.majorVersion = majorVersion;
+exports.pickLatest = pickLatest;
 exports.install = install;
 exports.resolveVhsBin = resolveVhsBin;
 const os = __importStar(__nccwpck_require__(857));
@@ -732,6 +618,18 @@ const core = __importStar(__nccwpck_require__(7484));
 const github = __importStar(__nccwpck_require__(3228));
 const tc = __importStar(__nccwpck_require__(3472));
 const cacheName = 'vhs';
+// This major version of the action only supports VHS v2 and later, which
+// render with a built-in terminal emulator instead of ttyd and Chrome.
+const minMajor = 2;
+const legacyHint = 'Use charmbracelet/vhs-action@v2 for older VHS versions.';
+function majorVersion(tag) {
+    const match = tag.match(/^v?(\d+)\./);
+    return match ? Number(match[1]) : 0;
+}
+// Releases are listed newest first.
+function pickLatest(releases) {
+    return releases.find(r => !r.draft && !r.prerelease && majorVersion(r.tag_name) >= minMajor);
+}
 function install(version) {
     return __awaiter(this, void 0, void 0, function* () {
         core.info(`Installing VHS ${version}...`);
@@ -741,21 +639,29 @@ function install(version) {
         const octo = github.getOctokit(token);
         let release;
         if (version === 'latest') {
-            core.debug('Getting latest release');
-            release = yield octo.rest.repos.getLatestRelease({
+            core.debug(`Getting latest v${minMajor}+ release`);
+            const releases = yield octo.rest.repos.listReleases({
                 owner: 'charmbracelet',
-                repo: 'vhs'
+                repo: 'vhs',
+                per_page: 100
             });
+            release = pickLatest(releases.data);
+            if (!release) {
+                return Promise.reject(new Error(`No VHS v${minMajor} release found. ${legacyHint}`));
+            }
         }
         else {
+            if (majorVersion(version) < minMajor) {
+                return Promise.reject(new Error(`VHS ${version} is not supported, this action needs VHS v${minMajor} or later. ${legacyHint}`));
+            }
             core.debug(`Getting release for version ${version}`);
-            release = yield octo.rest.repos.getReleaseByTag({
+            release = (yield octo.rest.repos.getReleaseByTag({
                 owner: 'charmbracelet',
                 repo: 'vhs',
                 tag: version
-            });
+            })).data;
         }
-        version = release.data.tag_name.replace(/^v/, '');
+        version = release.tag_name.replace(/^v/, '');
         let platform = osPlatform;
         let arch = osArch;
         let ext = 'tar.gz';
@@ -802,7 +708,7 @@ function install(version) {
         let dlUrl;
         const archiveName = `${dirName}.${ext}`;
         core.debug(`Looking for ${archiveName}`);
-        for (const asset of release.data.assets) {
+        for (const asset of release.assets) {
             core.debug(`Checking asset ${asset.name}`);
             if (asset.name === archiveName) {
                 dlUrl = asset.url;

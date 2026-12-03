@@ -5,7 +5,7 @@ branding:
   color: purple
 inputs:
   version:
-    description: VHS version
+    description: VHS version (v2 or later)
     default: latest
   path:
     description: 'The tape file path'

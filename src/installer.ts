@@ -7,6 +7,25 @@ import * as tc from '@actions/tool-cache'
 
 const cacheName = 'vhs'
 
+// This major version of the action only supports VHS v2 and later, which
+// render with a built-in terminal emulator instead of ttyd and Chrome.
+const minMajor = 2
+const legacyHint = 'Use charmbracelet/vhs-action@v2 for older VHS versions.'
+
+export function majorVersion(tag: string): number {
+  const match = tag.match(/^v?(\d+)\./)
+  return match ? Number(match[1]) : 0
+}
+
+// Releases are listed newest first.
+export function pickLatest<
+  T extends {tag_name: string; draft: boolean; prerelease: boolean}
+>(releases: T[]): T | undefined {
+  return releases.find(
+    r => !r.draft && !r.prerelease && majorVersion(r.tag_name) >= minMajor
+  )
+}
+
 export async function install(version: string): Promise<string> {
   core.info(`Installing VHS ${version}...`)
 
@@ -16,21 +35,37 @@ export async function install(version: string): Promise<string> {
   const octo = github.getOctokit(token)
   let release
   if (version === 'latest') {
-    core.debug('Getting latest release')
-    release = await octo.rest.repos.getLatestRelease({
-      owner: 'charmbracelet',
-      repo: 'vhs'
-    })
-  } else {
-    core.debug(`Getting release for version ${version}`)
-    release = await octo.rest.repos.getReleaseByTag({
+    core.debug(`Getting latest v${minMajor}+ release`)
+    const releases = await octo.rest.repos.listReleases({
       owner: 'charmbracelet',
       repo: 'vhs',
-      tag: version
+      per_page: 100
     })
+    release = pickLatest(releases.data)
+    if (!release) {
+      return Promise.reject(
+        new Error(`No VHS v${minMajor} release found. ${legacyHint}`)
+      )
+    }
+  } else {
+    if (majorVersion(version) < minMajor) {
+      return Promise.reject(
+        new Error(
+          `VHS ${version} is not supported, this action needs VHS v${minMajor} or later. ${legacyHint}`
+        )
+      )
+    }
+    core.debug(`Getting release for version ${version}`)
+    release = (
+      await octo.rest.repos.getReleaseByTag({
+        owner: 'charmbracelet',
+        repo: 'vhs',
+        tag: version
+      })
+    ).data
   }
 
-  version = release.data.tag_name.replace(/^v/, '')
+  version = release.tag_name.replace(/^v/, '')
 
   let platform = osPlatform
   let arch = osArch
@@ -82,7 +117,7 @@ export async function install(version: string): Promise<string> {
   let dlUrl: string | undefined
   const archiveName = `${dirName}.${ext}`
   core.debug(`Looking for ${archiveName}`)
-  for (const asset of release.data.assets) {
+  for (const asset of release.assets) {
     core.debug(`Checking asset ${asset.name}`)
     if (asset.name === archiveName) {
       dlUrl = asset.url
